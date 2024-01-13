@@ -12,48 +12,47 @@ app = QApplication(sys.argv)
 
 
 class HomeLayout(QWidget):
-    layout = QGridLayout()
-    drink1btn, drink2btn, drink3btn, drink4btn, drink5btn, drink6btn, drink7btn, drink8btn = QToolButton(), QToolButton(), QToolButton(), QToolButton(), QToolButton(), QToolButton(), QToolButton(), QToolButton()
-    widgets = (drink1btn, drink2btn, drink3btn, drink4btn, drink5btn, drink6btn, drink7btn, drink8btn)
 
     def __init__(self):
         super().__init__()
-        layout = self.layout
-        widgets = self.widgets
+        self.grounds = Backend.Grounds()
+        self.grounds.coffeeAvailabilityChanged.connect(self.set_coffee_availability)
+        self.layout = QGridLayout(self)
+        self.widgets = []  # Initialize the widgets list
+        self.mk_layout()
 
     def mk_layout(self):
         row = 1
         column = 1
         drink_id = 0
-        for widget in self.widgets:
-            widget.setMinimumSize(200, 200)
+
+        for _ in range(8):  # Assuming you want 8 buttons
+            button = QToolButton()
+            button.setMinimumSize(200, 200)
             drink_icon = Backend.ActionHandler().get_drink_icons(drink_id)
-            widget.setIcon(QIcon(drink_icon))
-            widget.setIconSize(QSize(200, 200))
-            widget.clicked.connect(lambda state, x=drink_id: Backend.Drink().make(x))
+            button.setIcon(QIcon(drink_icon))
+            button.setIconSize(QSize(200, 200))
+            button.clicked.connect(lambda state, button=button: self.make_drink(self.widgets.index(button)))
+            self.widgets.append(button)
+            self.layout.addWidget(button, row, column)
             drink_id += 1
-            self.layout.addWidget(widget, row, column)  # widgets hinzufügen
-            # print("Widget added to Layout.", widget, "Row =", row, "Column =", column)
-            if column >= 4:     # wenn 4 Buttons horizontal belegt sind
-                column = 1      # Zeilenanfang
-                row += 1        # Zeilensprung
-            else:
-                column += 1     # Reihe weiter belegen
-            if Backend.Grounds().is_treshold_exceeded():
-                self.set_coffee_availability(False)
+            column += 1
+            if column > 4:
+                column = 1
+                row += 1
 
-    def set_coffee_availability(self, bool):
-        if bool:
-            for widget in self.widgets:
-                if widget not in (self.widgets[0], self.widgets[4]):
-                    widget.setEnabled(True)
-                    widget.setToolTip(None)
-        else:
-            for widget in self.widgets:
-                if widget not in (self.widgets[0], self.widgets[4]):
-                    widget.setEnabled(False)
-                    widget.setToolTip('Kaffeesatz leeren!')
+        # Initially set the coffee availability based on the current grounds count
+        self.set_coffee_availability(not self.grounds.is_treshold_exceeded())
 
+    def make_drink(self, button_index):
+        drink_id = button_index  # Assuming the button index corresponds to the drink ID
+        Backend.Drink().make(drink_id)
+
+    def set_coffee_availability(self, available):
+        for index, widget in enumerate(self.widgets):
+            if index not in (0, 4):  # Assuming buttons at index 0 and 4 don't require disabling
+                widget.setEnabled(available)
+                widget.setToolTip(None if available else 'Kaffeesatz leeren!')
 
 class MainWidget(QWidget):
     # Haupt-Widget, welches im MainWindow eingebettet ist
@@ -68,31 +67,27 @@ class MainWidget(QWidget):
 
 
 class MyMainWindow(QMainWindow):
-    main_layout = QVBoxLayout()
 
     def __init__(self):
         super().__init__()
-        main_layout = self.main_layout
-        mainwidget = MainWidget()
-        main_layout.addWidget(mainwidget)
-        menu = MyMainWindow.menuBar(self)
+        self.homeLayout = HomeLayout()  # Keep a reference to HomeLayout
+        self.setCentralWidget(self.homeLayout)  # Set homeLayout as the central widget
+        menu = self.menuBar()  # Use self.menuBar() instead of MyMainWindow.menuBar(self)
         maintenanceMenu = menu.addMenu('Wartung')
-        kaffeesatz_reset = QAction("Kaffeesatz leeren", menu)
-        kaffeesatz_reset.triggered.connect(lambda: Backend.Grounds().set_grounds_count(0))
+        kaffeesatz_reset = QAction("Kaffeesatz leeren", self)
+        kaffeesatz_reset.triggered.connect(lambda: self.homeLayout.grounds.set_grounds_count(0))
         maintenanceMenu.addAction(kaffeesatz_reset)
-        kaffeesatz_abfragen = QAction("Anzahl Kaffeesatz", menu)
-        kaffeesatz_abfragen.triggered.connect(lambda: Backend.Grounds().get_grounds_count(verbose=True))
+        kaffeesatz_abfragen = QAction("Anzahl Kaffeesatz", self)
+        kaffeesatz_abfragen.triggered.connect(lambda: self.homeLayout.grounds.get_grounds_count(verbose=True))
         maintenanceMenu.addAction(kaffeesatz_abfragen)
-        helpMenu = menu.addMenu('Help')    # '&'-Zeichen wird vor Hotkey gesetzt
+        helpMenu = menu.addMenu('Help')
         about = AboutWidget()
-        aboutMenuBarItem = QAction("&About...", menu)
+        aboutMenuBarItem = QAction("&About...", self)
         aboutMenuBarItem.triggered.connect(lambda: about.show())
         helpMenu.addAction(aboutMenuBarItem)
-        self.setCentralWidget(mainwidget)
         self.setWindowTitle("Kaffeevollautomat")
         self.setWindowIcon(QIcon("res/Philips_Saeco.png"))
         self.setWindowFlags(self.windowFlags() | PyQt5.QtCore.Qt.MSWindowsFixedSizeDialogHint)
-
 
 class AboutWidget(QDialog):
 
@@ -138,7 +133,6 @@ class ErrorMessage(QMessageBox):
         self.setText(self.errormessages_to_display[0][1])
         self.show()
 
-HomeLayout().mk_layout()
 mainwindow = MyMainWindow()
 mainwindow.show()
 sys.exit(app.exec_())

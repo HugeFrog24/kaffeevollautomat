@@ -1,5 +1,6 @@
 import sqlite3
 import pygame
+from PyQt5.QtCore import QObject, pyqtSignal
 
 print("Establishing connection to local database...")
 conn = sqlite3.connect('appdata.db')
@@ -7,6 +8,16 @@ print("Connected to local database")
 
 
 class Database:
+    _instance = None
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super(Database, cls).__new__(cls)
+            cls._instance.conn = sqlite3.connect('appdata.db')
+        return cls._instance
+
+    def init_connection(self):
+        self.conn = sqlite3.connect('appdata.db')
 
     def exists(self):
         try:
@@ -38,15 +49,17 @@ class Drink:
         pygame.mixer.init()
         pygame.mixer.music.load("./res/Heisswasser.wav")
         pygame.mixer.music.play()
+        grounds = Grounds()  # Create a single instance of Grounds
         if Grounds.is_ejection_required(drink_id):
-            if not Grounds().is_treshold_exceeded():
-                if Database().exists():
+            if Database().exists():  # Check if the database exists first
+                if not grounds.is_treshold_exceeded():  # Then check if the threshold is exceeded
                     print("Ausgabe beginnt:", drink_friendly_names[drink_id] + "...")
-                    Grounds().set_grounds_count(Grounds().get_grounds_count() + 1)
+                    grounds.set_grounds_count(grounds.get_grounds_count() + 1)  # Update the grounds count
                     print("Ausgabe abgeschlossen:", drink_friendly_names[drink_id])
-
+                else:
+                    print("Threshold exceeded, cannot make the drink.")
         else:
-            print("Dieses Geträmk hat keinen Kaffeesatz.")
+            print("Dieses Getränk hat keinen Kaffeesatz.")
 
 
 class ActionHandler:
@@ -62,42 +75,50 @@ class ActionHandler:
         return "0.0.1c"     # Abruf aus DB in späteren Versionen
 
 
-class Grounds:
+class Grounds(QObject):
+    coffeeAvailabilityChanged = pyqtSignal(bool)
 
+    def __init__(self):
+        super().__init__()
+
+    @staticmethod
     def is_ejection_required(drink_id):
-        if drink_id in (0, 4):   # checks if drink_id is 0 or 4
-            return False
-        else:
-            return True     # Getränk erfordert Auswurf von Kaffeesatz
+       return drink_id not in (0, 4)
 
     def get_grounds_count(self, verbose=None):
-        if Database().exists():
-            c = conn.cursor()
+        db = Database()
+        with db.conn:
+            c = db.conn.cursor()
             c.execute("SELECT value FROM devicemeters WHERE `sensor` = 'Kaffeesatz'")
             grounds_count = c.fetchone()
             c.close()
-            if verbose:
-                return print("Akt. Menge von Kaffeesatz:", grounds_count[0])
+            if grounds_count is not None:
+                if verbose:
+                    print("Akt. Menge von Kaffeesatz:", grounds_count[0])
+                return grounds_count[0]
             else:
-                return grounds_count[0]  # tuple an Position 0 auflösen
+                if verbose:
+                    print("Akt. Menge von Kaffeesatz: 0")
+                return 0
 
     def set_grounds_count(self, grounds_count):
-        if Database().exists():
+        db = Database()
+        if db.exists():
             print("Kaffeesatz: bevorstehende Änderung")
-            c = conn.cursor()
-            c.execute("UPDATE devicemeters SET value = ? WHERE `sensor` = 'Kaffeesatz'", (grounds_count,))
-            conn.commit()
-            c.close()
+            with db.conn:
+                c = db.conn.cursor()
+                c.execute("UPDATE devicemeters SET value = ? WHERE sensor = 'Kaffeesatz'", (grounds_count,))
+                db.conn.commit()
+                c.close()
             print("Änderung gespeichert.", end=" ")
             self.get_grounds_count(verbose=True)
-            self.is_treshold_exceeded()
-
+            exceeded = self.is_treshold_exceeded()
+            self.coffeeAvailabilityChanged.emit(not exceeded)  # Emit the signal here
+            
     def is_treshold_exceeded(self):
-        from Kaffeevollautomat import HomeLayout
         if Database().exists():
-            if self.get_grounds_count() > 7:
-                HomeLayout().set_coffee_availability(False)
-                return True
-            else:
-                HomeLayout().set_coffee_availability(True)
-                return False
+            count = self.get_grounds_count()
+            exceeded = count > 7
+            print(f"Threshold exceeded: {exceeded}")  # Debug print
+            return exceeded
+        return False
