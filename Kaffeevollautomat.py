@@ -1,10 +1,16 @@
 import sys
 import time
-from PyQt5.QtWidgets import QApplication, QMainWindow, QDialog, QWidget, QPushButton, QToolButton, QVBoxLayout, QGridLayout, QAction, QLabel, QLineEdit, QTextEdit, QStatusBar, QMessageBox
-from PyQt5.QtGui import QIcon, QPixmap
+
 import PyQt5.QtCore
-from PyQt5.QtCore import QSize, QTimer, Qt
+from PyQt5.QtCore import QSize, Qt, QTimer
+from PyQt5.QtGui import QIcon, QPixmap
+from PyQt5.QtWidgets import (QAction, QApplication, QDialog, QGridLayout,
+                             QLabel, QLineEdit, QMainWindow, QMessageBox,
+                             QPushButton, QStatusBar, QTextEdit, QToolButton,
+                             QVBoxLayout, QWidget)
+
 import Backend
+
 # Usage: Backend.Class().method()
 app = QApplication(sys.argv)
 # https://stackoverflow.com/questions/42247583/pyqt-why-does-new-window-close-immediately-after-opening-it
@@ -99,7 +105,7 @@ class AboutWidget(QDialog):
         self.setWindowIcon(QIcon("res/Philips_Saeco.png"))
         self.setWindowFlags(self.windowFlags() | PyQt5.QtCore.Qt.MSWindowsFixedSizeDialogHint)
         label = QLabel()
-        label.setText(("Kaffeevollautomat\nEntwickler: HugeFrog24\nApp Version: " + Backend.ActionHandler().get_program_version()))
+        label.setText("Kaffeevollautomat\nEntwickler: HugeFrog24\nApp Version: " + Backend.ActionHandler().get_program_version())
         layout.addWidget(label)
         textedit = QTextEdit()
         textedit.setText("Changelog:\n\n***NEW FEATURES!***\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Mauris id massa viverra nisl aliquam ornare. Pellentesque lacinia venenatis quam a rutrum. Integer dapibus tempor turpis a auctor.\n\n***BUG FIXES***\nAliquam facilisis ultrices neque id fermentum. Donec eleifend magna elit, a consectetur enim fermentum eget.")
