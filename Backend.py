@@ -1,7 +1,7 @@
 import sqlite3
 
 import pygame
-from PyQt5.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal
 
 print("Establishing connection to local database...")
 conn = sqlite3.connect('appdata.db')

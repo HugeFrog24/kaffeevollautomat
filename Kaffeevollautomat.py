@@ -1,10 +1,9 @@
 import sys
 import time
 
-import PyQt5.QtCore
-from PyQt5.QtCore import QSize, Qt, QTimer
-from PyQt5.QtGui import QIcon, QPixmap
-from PyQt5.QtWidgets import (QAction, QApplication, QDialog, QGridLayout,
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QAction, QIcon, QPixmap
+from PyQt6.QtWidgets import (QApplication, QDialog, QGridLayout,
                              QLabel, QLineEdit, QMainWindow, QMessageBox,
                              QPushButton, QStatusBar, QTextEdit, QToolButton,
                              QVBoxLayout, QWidget)
@@ -13,8 +12,6 @@ import Backend
 
 # Usage: Backend.Class().method()
 app = QApplication(sys.argv)
-# https://stackoverflow.com/questions/42247583/pyqt-why-does-new-window-close-immediately-after-opening-it
-# https://stackoverflow.com/questions/35819538/using-lambda-expression-to-connect-slots-in-pyqt
 
 
 class HomeLayout(QWidget):
@@ -38,7 +35,7 @@ class HomeLayout(QWidget):
             drink_icon = Backend.ActionHandler().get_drink_icons(drink_id)
             button.setIcon(QIcon(drink_icon))
             button.setIconSize(QSize(200, 200))
-            button.clicked.connect(lambda state, button=button: self.make_drink(self.widgets.index(button)))
+            button.clicked.connect(lambda _, button=button: self.make_drink(self.widgets.index(button)))
             self.widgets.append(button)
             self.layout.addWidget(button, row, column)
             drink_id += 1
@@ -93,17 +90,16 @@ class MyMainWindow(QMainWindow):
         helpMenu.addAction(aboutMenuBarItem)
         self.setWindowTitle("Kaffeevollautomat")
         self.setWindowIcon(QIcon("res/Philips_Saeco.png"))
-        self.setWindowFlags(self.windowFlags() | PyQt5.QtCore.Qt.MSWindowsFixedSizeDialogHint)
+        self.setFixedSize(self.size())
 
 class AboutWidget(QDialog):
 
     def __init__(self):
-
         super().__init__()
         layout = QVBoxLayout(self)
         self.setWindowTitle("About")
         self.setWindowIcon(QIcon("res/Philips_Saeco.png"))
-        self.setWindowFlags(self.windowFlags() | PyQt5.QtCore.Qt.MSWindowsFixedSizeDialogHint)
+        self.setFixedSize(self.size())
         label = QLabel()
         label.setText("Kaffeevollautomat\nEntwickler: HugeFrog24\nApp Version: " + Backend.ActionHandler().get_program_version())
         layout.addWidget(label)
@@ -116,7 +112,7 @@ class AboutWidget(QDialog):
         ok = QPushButton("OK")
         ok.setFixedWidth(80)
         ok.clicked.connect(lambda: self.close())
-        layout.addWidget(ok, alignment=Qt.AlignRight)
+        layout.addWidget(ok, alignment=Qt.AlignmentFlag.AlignRight)
         layout.setSpacing(20)       # Platz zwischen den einzelnen Layout-Widgets
         layout.setContentsMargins(30, 20, 30, 20)   # Platz rund ums layout
         self.setMinimumWidth(500)
@@ -127,7 +123,7 @@ class ErrorMessage(QMessageBox):
 
     def __init__(self):
         super().__init__()
-        self.setWindowFlags(PyQt5.QtCore.Qt.Dialog | PyQt5.QtCore.Qt.CustomizeWindowHint | PyQt5.QtCore.Qt.WindowTitleHint | PyQt5.QtCore.Qt.WindowCloseButtonHint)
+        self.setWindowFlags(PyQt6.QtCore.Qt.Dialog | PyQt6.QtCore.Qt.CustomizeWindowHint | PyQt6.QtCore.Qt.WindowTitleHint | PyQt6.QtCore.Qt.WindowCloseButtonHint)
 
     def close(self):
         print("window closed")
@@ -141,4 +137,4 @@ class ErrorMessage(QMessageBox):
 
 mainwindow = MyMainWindow()
 mainwindow.show()
-sys.exit(app.exec_())
+sys.exit(app.exec())
