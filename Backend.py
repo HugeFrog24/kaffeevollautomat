@@ -22,7 +22,7 @@ class Database:
 
     def exists(self):
         try:
-            c = conn.cursor()
+            c = self.conn.cursor()
             c.execute("SELECT * FROM devicemeters")
             c.close()
         except sqlite3.OperationalError:
@@ -33,39 +33,41 @@ class Database:
             return True
 
     def create(self):
-        c = conn.cursor()
+        c = self.conn.cursor()
         c.execute("CREATE TABLE IF NOT EXISTS devicemeters (sensor VARCHAR UNIQUE, value INTEGER UNIQUE)")
-        c.execute("INSERT OR IGNORE INTO devicemeters VALUES ('Kaffeesatz','0')")
-        conn.commit()
+        c.execute("INSERT OR IGNORE INTO devicemeters VALUES ('coffee_grounds', 0)")
+        self.conn.commit()
         c.close()
         return True
 
 
 class Drink:
-    drink_friendly_names = ("Heiße Milch", "Latte Macchiato", "Cappuccino", "Espresso mit Milch", "Heißes Wasser", "Kaffee Lang", "Kaffee", "Espresso")
+    DRINK_NAMES = ("Hot Milk", "Latte Macchiato", "Cappuccino", "Espresso with Milk",
+                   "Hot Water", "Long Coffee", "Coffee", "Espresso")
 
     def make(self, drink_id):
-        drink_friendly_names = self.drink_friendly_names
-        print("Deine Wahl:", drink_friendly_names[drink_id])
+        print("Your choice:", self.DRINK_NAMES[drink_id])
         pygame.mixer.init()
         pygame.mixer.music.load("./res/Heisswasser.wav")
         pygame.mixer.music.play()
-        grounds = Grounds()  # Create a single instance of Grounds
+        grounds = Grounds()
         if Grounds.is_ejection_required(drink_id):
-            if Database().exists():  # Check if the database exists first
-                if not grounds.is_treshold_exceeded():  # Then check if the threshold is exceeded
-                    print("Ausgabe beginnt:", drink_friendly_names[drink_id] + "...")
-                    grounds.set_grounds_count(grounds.get_grounds_count() + 1)  # Update the grounds count
-                    print("Ausgabe abgeschlossen:", drink_friendly_names[drink_id])
+            if Database().exists():
+                if not grounds.is_threshold_exceeded():
+                    print("Preparing:", self.DRINK_NAMES[drink_id] + "...")
+                    grounds.set_grounds_count()  # Increment by default value of 1
+                    print("Finished:", self.DRINK_NAMES[drink_id])
                 else:
                     print("Threshold exceeded, cannot make the drink.")
         else:
-            print("Dieses Getränk hat keinen Kaffeesatz.")
+            print("This drink does not produce coffee grounds.")
 
 
 class ActionHandler:
-    def get_drink_icons(self, drink_id):
-        drink_icons = ("res/Heisse_Milch.png", "res/Latte_Macchiato.png", "res/Cappuccino.png", "res/Espresso_mit_Milch.png", "res/Heisses_Wasser.png", "res/Kaffee_Lang.png", "res/Kaffee.png", "res/Espresso.png")
+    def get_drink_icon(self, drink_id):
+        drink_icons = ("res/Heisse_Milch.png", "res/Latte_Macchiato.png", "res/Cappuccino.png",
+                       "res/Espresso_mit_Milch.png", "res/Heisses_Wasser.png", "res/Kaffee_Lang.png",
+                       "res/Kaffee.png", "res/Espresso.png")
         if drink_id == "ALL":
             print(drink_icons)
             return drink_icons
@@ -73,53 +75,59 @@ class ActionHandler:
             return str(drink_icons[drink_id])
 
     def get_program_version(self):
-        return "0.0.1c"     # Abruf aus DB in späteren Versionen
+        return "0.0.1c"
 
 
 class Grounds(QObject):
-    coffeeAvailabilityChanged = pyqtSignal(bool)
+    coffee_availability_changed = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
 
     @staticmethod
     def is_ejection_required(drink_id):
-       return drink_id not in (0, 4)
+        return drink_id not in (0, 4)
 
     def get_grounds_count(self, verbose=None):
         db = Database()
         with db.conn:
             c = db.conn.cursor()
-            c.execute("SELECT value FROM devicemeters WHERE `sensor` = 'Kaffeesatz'")
+            c.execute("SELECT value FROM devicemeters WHERE sensor = 'coffee_grounds'")
             grounds_count = c.fetchone()
             c.close()
             if grounds_count is not None:
                 if verbose:
-                    print("Akt. Menge von Kaffeesatz:", grounds_count[0])
+                    print("Current coffee grounds count:", grounds_count[0])
                 return grounds_count[0]
             else:
                 if verbose:
-                    print("Akt. Menge von Kaffeesatz: 0")
+                    print("Current coffee grounds count: 0")
                 return 0
 
-    def set_grounds_count(self, grounds_count):
+    def set_grounds_count(self, value=None, increment=1):
         db = Database()
         if db.exists():
-            print("Kaffeesatz: bevorstehende Änderung")
+            print("Coffee grounds: upcoming change")
+            if value is not None:
+                new_count = value
+            else:
+                current_count = self.get_grounds_count()
+                new_count = current_count + increment
             with db.conn:
                 c = db.conn.cursor()
-                c.execute("UPDATE devicemeters SET value = ? WHERE sensor = 'Kaffeesatz'", (grounds_count,))
+                c.execute("UPDATE devicemeters SET value = ? WHERE sensor = 'coffee_grounds'", (new_count,))
                 db.conn.commit()
                 c.close()
-            print("Änderung gespeichert.", end=" ")
+            print("Change saved.", end=" ")
             self.get_grounds_count(verbose=True)
-            exceeded = self.is_treshold_exceeded()
-            self.coffeeAvailabilityChanged.emit(not exceeded)  # Emit the signal here
-            
-    def is_treshold_exceeded(self):
+            exceeded = self.is_threshold_exceeded()
+            self.coffee_availability_changed.emit(not exceeded)
+
+    def is_threshold_exceeded(self):
         if Database().exists():
             count = self.get_grounds_count()
             exceeded = count > 7
-            print(f"Threshold exceeded: {exceeded}")  # Debug print
+            print(f"Threshold exceeded: {exceeded}")
             return exceeded
         return False
+
