@@ -1,11 +1,11 @@
 import sys
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtCore import QSize, Qt, QThread, pyqtSignal
+from PyQt6.QtGui import QAction, QIcon, QPixmap
 from PyQt6.QtWidgets import (QApplication, QDialog, QGridLayout,
                              QLabel, QMainWindow, QMessageBox,
-                             QPushButton, QTextEdit, QToolButton,
-                             QVBoxLayout, QWidget)
+                             QPushButton, QProgressBar, QTextEdit, QToolButton,
+                             QVBoxLayout, QWidget, QStackedLayout)
 
 import Backend
 
@@ -13,15 +13,50 @@ import Backend
 app = QApplication(sys.argv)
 
 
+class DrinkPreparationThread(QThread):
+    progress_updated = pyqtSignal(int)
+    preparation_finished = pyqtSignal()
+
+    def __init__(self, drink_id):
+        super().__init__()
+        self.drink_id = drink_id
+
+    def run(self):
+        Backend.Drink().make(self.drink_id, self.update_progress, self.emit_finished)
+
+    def update_progress(self, progress):
+        self.progress_updated.emit(progress)
+
+    def emit_finished(self):
+        self.preparation_finished.emit()
+
+
 class HomeLayout(QWidget):
     def __init__(self):
         super().__init__()
         self.grounds = Backend.Grounds()
         self.grounds.coffee_availability_changed.connect(self.set_coffee_availability)
-        self.layout = QGridLayout(self)
+        
+        self.main_layout = QGridLayout()
         self.widgets = []  # Initialize the widgets list
         self.create_layout()
-
+        
+        self.progress_layout = QVBoxLayout()
+        self.drink_icon_label = QLabel()
+        self.progress_bar = QProgressBar()
+        self.progress_layout.addWidget(self.drink_icon_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.progress_layout.addWidget(self.progress_bar)
+        
+        self.stacked_layout = QStackedLayout(self)
+        
+        main_widget = QWidget()
+        main_widget.setLayout(self.main_layout)
+        self.stacked_layout.addWidget(main_widget)
+        
+        progress_widget = QWidget()
+        progress_widget.setLayout(self.progress_layout)
+        self.stacked_layout.addWidget(progress_widget)
+        
     def create_layout(self):
         row = 1
         column = 1
@@ -35,7 +70,7 @@ class HomeLayout(QWidget):
             button.setIconSize(QSize(200, 200))
             button.clicked.connect(lambda _, button=button: self.make_drink(self.widgets.index(button)))
             self.widgets.append(button)
-            self.layout.addWidget(button, row, column)
+            self.main_layout.addWidget(button, row, column)
             drink_id += 1
             column += 1
             if column > 4:
@@ -47,27 +82,43 @@ class HomeLayout(QWidget):
 
     def make_drink(self, button_index):
         drink_id = button_index  # Assuming the button index corresponds to the drink ID
-        Backend.Drink().make(drink_id)
+        
+        # Disable all drink buttons
+        for widget in self.widgets:
+            widget.setEnabled(False)
+        
+        # Switch to the progress layout
+        self.stacked_layout.setCurrentIndex(1)
+        
+        # Set the drink icon
+        drink_icon = Backend.ActionHandler().get_drink_icon(drink_id)
+        self.drink_icon_label.setPixmap(QPixmap(drink_icon).scaled(200, 200, Qt.AspectRatioMode.KeepAspectRatio))
+        
+        # Start the drink preparation in a separate thread
+        self.preparation_thread = DrinkPreparationThread(drink_id)
+        self.preparation_thread.progress_updated.connect(self.update_progress)
+        self.preparation_thread.preparation_finished.connect(self.preparation_finished)
+        self.preparation_thread.start()
+        
+    def update_progress(self, progress):
+        self.progress_bar.setValue(progress)
+        
+    def preparation_finished(self):
         # Check the coffee availability after making the drink
         self.set_coffee_availability(not self.grounds.is_threshold_exceeded())
-
+        
+        # Switch back to the main layout
+        self.stacked_layout.setCurrentIndex(0)
+        
+        # Enable all drink buttons
+        for widget in self.widgets:
+            widget.setEnabled(True)
+        
     def set_coffee_availability(self, available):
         for index, widget in enumerate(self.widgets):
             if Backend.Grounds.is_ejection_required(index):  # Check if the drink produces grounds
                 widget.setEnabled(available)
                 widget.setToolTip(None if available else 'Empty coffee grounds!')
-
-
-class MainWidget(QWidget):
-    # Haupt-Widget, welches im MainWindow eingebettet ist
-    def __init__(self):
-        super().__init__()
-        print("MainWidget - init")
-        self.update_layout(HomeLayout().layout)
-
-    def update_layout(self, layout_name):
-        print("Updating layout in", self)
-        self.setLayout(layout_name)
 
 
 class MyMainWindow(QMainWindow):

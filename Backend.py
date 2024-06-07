@@ -14,15 +14,15 @@ class Database:
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
-            cls._instance.conn = sqlite3.connect('appdata.db')
         return cls._instance
 
-    def init_connection(self):
-        self.conn = sqlite3.connect('appdata.db')
+    def get_connection(self):
+        return sqlite3.connect('appdata.db')
 
     def exists(self):
+        conn = self.get_connection()
         try:
-            c = self.conn.cursor()
+            c = conn.cursor()
             c.execute("SELECT * FROM devicemeters")
             c.close()
         except sqlite3.OperationalError:
@@ -30,14 +30,17 @@ class Database:
             if self.create():
                 return True
         finally:
+            conn.close()
             return True
 
     def create(self):
-        c = self.conn.cursor()
+        conn = self.get_connection()
+        c = conn.cursor()
         c.execute("CREATE TABLE IF NOT EXISTS devicemeters (sensor VARCHAR UNIQUE, value INTEGER UNIQUE)")
         c.execute("INSERT OR IGNORE INTO devicemeters VALUES ('coffee_grounds', 0)")
-        self.conn.commit()
+        conn.commit()
         c.close()
+        conn.close()
         return True
 
 
@@ -45,11 +48,27 @@ class Drink:
     DRINK_NAMES = ("Hot Milk", "Latte Macchiato", "Cappuccino", "Espresso with Milk",
                    "Hot Water", "Long Coffee", "Coffee", "Espresso")
 
-    def make(self, drink_id):
+    def make(self, drink_id, progress_callback, finished_callback):
         print("Your choice:", self.DRINK_NAMES[drink_id])
         pygame.mixer.init()
-        pygame.mixer.music.load("./res/Heisswasser.wav")
-        pygame.mixer.music.play()
+        sound = pygame.mixer.Sound("./res/Heisswasser.wav")
+        sound.play()
+        
+        duration = sound.get_length()
+        start_time = pygame.time.get_ticks()
+        
+        def update_progress():
+            current_time = pygame.time.get_ticks()
+            progress = (current_time - start_time) / (duration * 1000) * 100
+            progress_callback(int(progress))  # Convert progress to an integer
+            if progress < 100:
+                pygame.time.delay(100)
+                update_progress()
+            else:
+                finished_callback()
+        
+        update_progress()
+        
         grounds = Grounds()
         if Grounds.is_ejection_required(drink_id):
             if Database().exists():
@@ -90,8 +109,9 @@ class Grounds(QObject):
 
     def get_grounds_count(self, verbose=None):
         db = Database()
-        with db.conn:
-            c = db.conn.cursor()
+        conn = db.get_connection()
+        with conn:
+            c = conn.cursor()
             c.execute("SELECT value FROM devicemeters WHERE sensor = 'coffee_grounds'")
             grounds_count = c.fetchone()
             c.close()
@@ -113,10 +133,11 @@ class Grounds(QObject):
             else:
                 current_count = self.get_grounds_count()
                 new_count = current_count + increment
-            with db.conn:
-                c = db.conn.cursor()
+            conn = db.get_connection()
+            with conn:
+                c = conn.cursor()
                 c.execute("UPDATE devicemeters SET value = ? WHERE sensor = 'coffee_grounds'", (new_count,))
-                db.conn.commit()
+                conn.commit()
                 c.close()
             print("Change saved.", end=" ")
             self.get_grounds_count(verbose=True)
@@ -130,4 +151,3 @@ class Grounds(QObject):
             print(f"Threshold exceeded: {exceeded}")
             return exceeded
         return False
-
